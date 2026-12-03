@@ -812,7 +812,7 @@ export type AutomationEventType =
   | "calendar_booked";
 
 export interface AutomationAction {
-  type: "add_tag" | "remove_tag" | "start_scenario" | "send_message" | "send_webhook" | "switch_rich_menu";
+  type: "add_tag" | "remove_tag" | "start_scenario" | "send_message" | "send_webhook" | "switch_rich_menu" | "mark_chat_unread";
   params: Record<string, unknown>;
 }
 

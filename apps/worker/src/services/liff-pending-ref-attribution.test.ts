@@ -306,4 +306,20 @@ describe('verified pre-follow pending entry attribution', () => {
     expect(await enrollPendingEntryScenarioOnce(db, friend.id, 'scenario-1', 'acc-2')).toBe(false);
     expect(sqlite.prepare('SELECT COUNT(*) AS n FROM friend_scenarios').get()!.n).toBe(0);
   });
+
+  it('winter entry declines quiet, expired and historical runs without changing their state', async () => {
+    const friend=createFriend();
+    sqlite.exec("ALTER TABLE scenarios ADD COLUMN expires_at TEXT; CREATE TABLE friend_tags(friend_id TEXT, tag_id TEXT); INSERT INTO friend_tags VALUES ('friend-1','quiet')");
+    const enter=()=>enrollPendingEntryScenarioOnce(db,friend.id,'scenario-1','acc-1','quiet');
+    expect(await enter()).toBe(false);
+    sqlite.exec("DELETE FROM friend_tags; UPDATE scenarios SET expires_at='2000-01-01T00:00:00Z' WHERE id='scenario-1'");
+    expect(await enter()).toBe(false);
+    sqlite.exec("UPDATE scenarios SET expires_at=NULL");
+    expect(await enter()).toBe(true);
+    for(const status of ['active','paused','completed']){
+      sqlite.prepare('UPDATE friend_scenarios SET status=?').run(status);
+      expect(await enter()).toBe(false);
+      expect(sqlite.prepare('SELECT status FROM friend_scenarios').all()).toEqual([{status}]);
+    }
+  });
 });
