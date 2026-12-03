@@ -24,6 +24,7 @@ import { fireEvent } from '../services/event-bus.js';
 import { attachTagAndFireSideEffects } from '../services/friend-tag-attach.js';
 import { addTagWithBlockEnforcement } from '../services/block-tag-attach.js';
 import { enrollPendingEntryScenarioOnce, hasPendingRefTracking, recoverPendingRefAttribution } from '../services/liff-pending-ref-attribution.js';
+import { isWinterCampaignRoute, isWinterSingleRunEntry, WINTER_QUIET } from '../services/winter-entry-policy.js';
 import { assertFriendNotBlocked, isFriendBlocked, isLineUserBlocked, stopBlockedFriendWork } from '../services/friend-block-policy.js';
 import { buildMessage, expandVariables, messageToLogPayload } from '../services/step-delivery.js';
 import type { Env } from '../index.js';
@@ -514,9 +515,11 @@ async function handleEvent(
         if (friendRefCode) break;
       }
     }
-    const referralRoute: EntryRoute | null = friendRefCode
+    const candidateRoute: EntryRoute | null = friendRefCode
       ? await getEntryRouteByRefCode(db, friendRefCode)
       : null;
+    const referralRoute = isWinterCampaignRoute(friendRefCode,candidateRoute?.scenario_id)
+      && !isWinterSingleRunEntry(friendRefCode,lineAccountId,candidateRoute?.scenario_id) ? null : candidateRoute;
     const runAccountScenarios =
       !referralRoute || referralRoute.run_account_friend_add_scenarios !== 0;
 
@@ -648,9 +651,12 @@ async function handleEvent(
       let pendingEnrollmentFailed = false;
       if (referralRoute.scenario_id) {
         try {
-          pendingEntryMode = await hasPendingRefTracking(db, friend.id, lineAccountId, friendRefCode!);
+          const singleWinter = isWinterSingleRunEntry(friendRefCode, lineAccountId, referralRoute.scenario_id);
+          pendingEntryMode = singleWinter || await hasPendingRefTracking(db, friend.id, lineAccountId, friendRefCode!);
           pendingClassificationCompleted = true;
-          if (pendingEntryMode) {
+          if (singleWinter) {
+            await enrollPendingEntryScenarioOnce(db, friend.id, referralRoute.scenario_id, lineAccountId, WINTER_QUIET);
+          } else if (pendingEntryMode) {
             await enrollPendingEntryScenarioOnce(db, friend.id, referralRoute.scenario_id, lineAccountId);
           } else {
             await enrollFriendInScenario(db, friend.id, referralRoute.scenario_id);

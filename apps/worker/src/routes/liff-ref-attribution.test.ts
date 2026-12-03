@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { isWinterSingleRunEntry, WINTER_ACCOUNT, WINTER_SCENARIO, WINTER_QUIET } from '../services/winter-entry-policy.js';
 
 const dbMocks = vi.hoisted(() => ({
   getFriendByLineUserId: vi.fn(),
@@ -160,6 +161,34 @@ describe('POST /api/liff/link ref attribution', () => {
     expect(attachTagAndFireSideEffects).not.toHaveBeenCalled();
     expect(dbMocks.createUser).not.toHaveBeenCalled();
     expect(dbMocks.recordRefTracking).not.toHaveBeenCalled();
+  });
+
+  it.each(['lp','lp-exam','lp-daily','lp-eiken','flyer','gbp'])('winter %s: direct revisit uses the same Cron run without pushing again', async suffix => {
+    const ref='winter-2026-'+suffix;
+    expect(isWinterSingleRunEntry(ref,'other',WINTER_SCENARIO)).toBe(false);
+    expect(isWinterSingleRunEntry(ref,WINTER_ACCOUNT,'other')).toBe(false);
+    expect(isWinterSingleRunEntry(ref+'-lookalike',WINTER_ACCOUNT,WINTER_SCENARIO)).toBe(false);
+    dbMocks.getLineAccounts.mockResolvedValue([{id:WINTER_ACCOUNT,login_channel_id:'login-channel-1'}]);
+    dbMocks.getFriendByLineUserId.mockResolvedValue({id:'friend-1',line_user_id:'U_line',line_account_id:WINTER_ACCOUNT,is_following:1,user_id:'user-uuid'});
+    dbMocks.getEntryRouteByRefCode.mockResolvedValue({id:'route-1',ref_code:ref,tag_id:'source-tag',scenario_id:WINTER_SCENARIO,is_active:1});
+    pendingRefMocks.hasPendingRefTracking.mockResolvedValue(false);
+    pendingRefMocks.enrollPendingEntryScenarioOnce.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+    const db=makeDb();
+    expect((await dispatch(db,ref)).status).toBe(200);expect((await dispatch(db,ref)).status).toBe(200);
+    expect(pendingRefMocks.enrollPendingEntryScenarioOnce).toHaveBeenCalledWith(db,'friend-1',WINTER_SCENARIO,WINTER_ACCOUNT,WINTER_QUIET);
+    expect(pendingRefMocks.enrollPendingEntryScenarioOnce).toHaveBeenCalledTimes(2);
+    expect(attachTagAndFireSideEffects).toHaveBeenCalledWith(db,'friend-1','source-tag');
+    expect(dbMocks.enrollFriendInScenario).not.toHaveBeenCalled();
+    expect(lineMocks.pushMessage).not.toHaveBeenCalled();
+  });
+
+  it.each([null,'other-account'])('winter ref never falls through to immediate delivery for an unscoped or mismatched friend (%s)', async scope => {
+    const ref='winter-2026-lp';
+    dbMocks.getEntryRouteByRefCode.mockResolvedValue({id:'route-1',ref_code:ref,tag_id:'source-tag',scenario_id:WINTER_SCENARIO,is_active:1});
+    dbMocks.getFriendByLineUserId.mockResolvedValue({id:'friend-1',line_user_id:'U_line',line_account_id:scope,user_id:'user-uuid',is_following:1});
+    expect((await dispatch(makeDb(),ref)).status).toBe(200);
+    expect(attachTagAndFireSideEffects).not.toHaveBeenCalled();expect(dbMocks.enrollFriendInScenario).not.toHaveBeenCalled();
+    expect(pendingRefMocks.enrollPendingEntryScenarioOnce).not.toHaveBeenCalled();expect(lineMocks.pushMessage).not.toHaveBeenCalled();
   });
 
   it('does not push or attach tags for a known unfollowed friend', async () => {

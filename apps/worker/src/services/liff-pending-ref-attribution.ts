@@ -87,10 +87,12 @@ export async function enrollPendingEntryScenarioOnce(
   friendId: string,
   scenarioId: string,
   lineAccountId: string | null | undefined,
+  skipIfTagPresent?: string,
 ): Promise<boolean> {
   if (!lineAccountId) return false;
   const scenario = await getScenarioById(db, scenarioId);
   if (!scenario?.is_active || (scenario.line_account_id && scenario.line_account_id !== lineAccountId)) return false;
+  if (skipIfTagPresent && scenario.expires_at && Date.parse(scenario.expires_at) <= Date.now()) return false;
   const firstStep = scenario.steps[0];
   const now = jstNow();
   const clock = new Date(Date.now() + 9 * 60 * 60_000);
@@ -104,9 +106,10 @@ export async function enrollPendingEntryScenarioOnce(
     SELECT ?, ?, ?, ?, ?, ?, ?, ?
     WHERE EXISTS (SELECT 1 FROM friends f WHERE f.id = ? AND f.line_account_id = ? AND f.is_following = 1)
       AND NOT EXISTS (SELECT 1 FROM friend_scenarios fs WHERE fs.friend_id = ? AND fs.scenario_id = ?)
+      ${skipIfTagPresent ? 'AND NOT EXISTS (SELECT 1 FROM friend_tags ft WHERE ft.friend_id=? AND ft.tag_id=?)' : ''}
   `).bind(crypto.randomUUID(), friendId, scenarioId, firstStep ? -1 : 0,
     firstStep ? 'active' : 'completed', now, next, now,
-    friendId, lineAccountId, friendId, scenarioId).run();
+    friendId, lineAccountId, friendId, scenarioId, ...(skipIfTagPresent ? [friendId,skipIfTagPresent] : [])).run();
   return (result.meta?.changes ?? 0) > 0;
 }
 

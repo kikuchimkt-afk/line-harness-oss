@@ -23,6 +23,7 @@ import { buildIntroMessage } from '../services/intro-message.js';
 import { finalizeImmediateScenarioDelivery } from '../services/immediate-scenario-progress.js';
 import { resolveLineAccountIdForLoginChannel } from '../services/liff-account-resolution.js';
 import { attachTagAndFireSideEffects } from '../services/friend-tag-attach.js';
+import { isWinterCampaignRoute, isWinterSingleRunEntry, WINTER_QUIET } from '../services/winter-entry-policy.js';
 import { addTagWithBlockEnforcement } from '../services/block-tag-attach.js';
 import { enrollPendingEntryScenarioOnce, hasPendingRefTracking, recoverPendingRefAttribution, savePendingRefAttribution } from '../services/liff-pending-ref-attribution.js';
 import { assertFriendNotBlocked, BlockedFriendError, BLOCKED_FRIEND_MESSAGE, isFriendBlocked } from '../services/friend-block-policy.js';
@@ -156,14 +157,19 @@ async function applyRefAttribution(
   }
   const effectiveTagId = route?.tag_id ?? trackedLink?.tag_id ?? null;
   const effectiveScenarioId = route?.scenario_id ?? trackedLink?.scenario_id ?? null;
-  const pendingEntryRoute = Boolean(options?.pendingEntryRoute && route);
+  const singleWinter = Boolean(route && isWinterSingleRunEntry(ref, friend.line_account_id, effectiveScenarioId));
+  // The OAuth row may not be bound yet. Only a verified, followed account
+  // row can acquire this campaign; its follow callback can finish later.
+  if (route && isWinterCampaignRoute(ref,effectiveScenarioId) && !singleWinter) return;
+  const pendingEntryRoute = Boolean((options?.pendingEntryRoute || singleWinter) && route);
 
   if (pendingEntryRoute && effectiveScenarioId) {
     // Enroll before tag side effects: a tag_added rule targeting the same
     // scenario must see this durable history and cannot restart the run.
     // A DB exception is retryable; do not fall through to a legacy tag-trigger
     // enrollment if the atomic enrollment could not be established.
-    await enrollPendingEntryScenarioOnce(db, friend.id, effectiveScenarioId, friend.line_account_id);
+    if (singleWinter) await enrollPendingEntryScenarioOnce(db, friend.id, effectiveScenarioId, friend.line_account_id, WINTER_QUIET);
+    else await enrollPendingEntryScenarioOnce(db, friend.id, effectiveScenarioId, friend.line_account_id);
   }
 
   if (effectiveTagId) {
