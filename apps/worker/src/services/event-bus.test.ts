@@ -67,6 +67,8 @@ vi.mock('@line-crm/db', async () => {
     jstNow: () => '2026-05-08T00:00:00.000+09:00',
     getFriendScore: vi.fn().mockResolvedValue(0),
     getTemplateById: vi.fn().mockResolvedValue(null),
+    upsertChatOnMessage: vi.fn(),
+    updateChat: vi.fn().mockResolvedValue(undefined),
   };
 });
 
@@ -300,6 +302,37 @@ describe('campaign restart and date boundaries', () => {
     vi.useFakeTimers();vi.setSystemTime(new Date(now));
     const { db } = await run(conditions, true);
     expect(vi.mocked(db.enrollFriendInScenario).mock.calls.length).toBe(allowed ? 1 : 0);
+  });
+});
+
+describe('staff handoff — mark_chat_unread', () => {
+  async function run(status: string) {
+    vi.clearAllMocks();
+    const db = await import('@line-crm/db');
+    vi.mocked(db.getActiveAutomationsByEvent).mockResolvedValue([{
+      id: 'handoff', line_account_id: 'acc-1', conditions: JSON.stringify({ keyword_exact: '冬期｜藍住校・受験対策を相談' }),
+      actions: JSON.stringify([{ type: 'mark_chat_unread', params: {} }]),
+    }] as never);
+    vi.mocked(db.upsertChatOnMessage).mockResolvedValue({ id: 'chat-1', status } as never);
+    const fake = fakeDb({ capturedInserts: [], friend: { line_user_id: 'U_synthetic', line_account_id: 'acc-1' } });
+    await fireEvent(fake, 'message_received', { friendId: 'friend-1', eventData: { text: '冬期｜藍住校・受験対策を相談' } }, 'synthetic-token', 'acc-1');
+    return { db, fake };
+  }
+  it('returns a chat left in progress to the unread queue', async () => {
+    const { db, fake } = await run('in_progress');
+    expect(db.upsertChatOnMessage).toHaveBeenCalledWith(fake, 'friend-1', 'acc-1');
+    expect(db.updateChat).toHaveBeenCalledWith(fake, 'chat-1', { status: 'unread' });
+    expect(vi.mocked(db.createAutomationLog).mock.calls[0][1]).toMatchObject({ status: 'success' });
+  });
+  it('leaves a chat that is already unread untouched', async () => {
+    const { db } = await run('unread');
+    expect(db.updateChat).not.toHaveBeenCalled();
+  });
+  it('does nothing for other messages', async () => {
+    const { db, fake } = await run('in_progress');
+    vi.clearAllMocks();
+    await fireEvent(fake, 'message_received', { friendId: 'friend-1', eventData: { text: 'こんにちは' } }, 'synthetic-token', 'acc-1');
+    expect(db.upsertChatOnMessage).not.toHaveBeenCalled();
   });
 });
 

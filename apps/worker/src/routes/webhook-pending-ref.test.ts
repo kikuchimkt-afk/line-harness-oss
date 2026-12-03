@@ -13,6 +13,7 @@ const pendingMocks = vi.hoisted(() => ({ recoverPendingRefAttribution: vi.fn(),
 const lineMocks = vi.hoisted(() => ({ getProfile: vi.fn(), pushMessage: vi.fn(), replyMessage: vi.fn() }));
 const tagMocks = vi.hoisted(() => ({ attachTagAndFireSideEffects: vi.fn() }));
 const eventMocks = vi.hoisted(() => ({ fireEvent: vi.fn() }));
+const firstDeliveryMock = vi.hoisted(() => vi.fn());
 vi.mock('@line-crm/db', () => dbMocks);
 vi.mock('@line-crm/line-sdk', () => ({
   verifySignature: vi.fn().mockResolvedValue(true),
@@ -21,6 +22,7 @@ vi.mock('@line-crm/line-sdk', () => ({
 vi.mock('../services/liff-pending-ref-attribution.js', () => pendingMocks);
 vi.mock('../services/friend-tag-attach.js', () => tagMocks);
 vi.mock('../services/event-bus.js', () => eventMocks);
+vi.mock('../services/entry-first-delivery.js', () => ({ deliverFirstEntryStepNow: firstDeliveryMock }));
 
 const { webhook } = await import('./webhook.js');
 const friend = { id: 'synthetic-friend', line_user_id: 'U_synthetic', line_account_id: 'synthetic-account',
@@ -69,6 +71,7 @@ beforeEach(() => {
   pendingMocks.enrollPendingEntryScenarioOnce.mockResolvedValue(true);
   tagMocks.attachTagAndFireSideEffects.mockResolvedValue({ added: true });
   eventMocks.fireEvent.mockResolvedValue(undefined);
+  firstDeliveryMock.mockResolvedValue(true);
 });
 afterEach(() => vi.useRealTimers());
 
@@ -148,5 +151,46 @@ describe('follow webhook recovers saved pre-follow entry route', () => {
     expect(dbMocks.enrollFriendInScenario).not.toHaveBeenCalled();
     expect(tagMocks.attachTagAndFireSideEffects).not.toHaveBeenCalled();
     expect(lineMocks.pushMessage).not.toHaveBeenCalled();
+  });
+});
+
+describe('follow webhook sends the winter first card straight away', () => {
+  const WINTER_ACCOUNT = 'b276dc9c-3dd2-4f2a-8347-8b988f68e3c4', WINTER_SCENARIO = '85d6d97e-bebb-4f37-9c89-cf8880064978',
+    WINTER_QUIET = '90d17435-6119-46b7-b357-8e6772781901';
+  const winterFriend = { ...friend, line_account_id: WINTER_ACCOUNT };
+  beforeEach(() => {
+    dbMocks.getLineAccounts.mockResolvedValue([{ id: WINTER_ACCOUNT, channel_id: 'synthetic-channel',
+      channel_secret: 'synthetic-secret', channel_access_token: 'synthetic-access-token', is_active: 1 }]);
+    dbMocks.upsertFriend.mockResolvedValue(winterFriend);
+    dbMocks.getFriendById.mockResolvedValue(winterFriend);
+    pendingMocks.recoverPendingRefAttribution.mockResolvedValue('winter-2026-flyer');
+    dbMocks.getEntryRouteByRefCode.mockResolvedValue({ ...route, ref_code: 'winter-2026-flyer', scenario_id: WINTER_SCENARIO });
+  });
+
+  it('delivers step 1 once, after the single enrollment and the entry tag', async () => {
+    const db = makeDb();
+    await dispatch(db);
+    expect(pendingMocks.enrollPendingEntryScenarioOnce).toHaveBeenCalledWith(db, winterFriend.id, WINTER_SCENARIO, WINTER_ACCOUNT, WINTER_QUIET);
+    expect(dbMocks.enrollFriendInScenario).not.toHaveBeenCalled();
+    expect(firstDeliveryMock).toHaveBeenCalledTimes(1);
+    expect(firstDeliveryMock).toHaveBeenCalledWith(db, expect.anything(), winterFriend.id, WINTER_SCENARIO, 'https://worker.example.com');
+    expect(tagMocks.attachTagAndFireSideEffects.mock.invocationCallOrder[0]).toBeLessThan(firstDeliveryMock.mock.invocationCallOrder[0]);
+  });
+
+  it('sends nothing on a re-follow when the run already exists or is paused', async () => {
+    pendingMocks.enrollPendingEntryScenarioOnce.mockResolvedValue(false);
+    await dispatch();
+    expect(firstDeliveryMock).not.toHaveBeenCalled();
+    expect(lineMocks.pushMessage).not.toHaveBeenCalled();
+    expect(lineMocks.replyMessage).not.toHaveBeenCalled();
+  });
+
+  it('does not use the immediate path for other campaigns', async () => {
+    dbMocks.getEntryRouteByRefCode.mockResolvedValue(route);
+    pendingMocks.recoverPendingRefAttribution.mockResolvedValue('synthetic-flyer-ref');
+    pendingMocks.hasPendingRefTracking.mockResolvedValue(true);
+    await dispatch();
+    expect(pendingMocks.enrollPendingEntryScenarioOnce).toHaveBeenCalledOnce();
+    expect(firstDeliveryMock).not.toHaveBeenCalled();
   });
 });

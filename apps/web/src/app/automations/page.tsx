@@ -10,7 +10,7 @@ import type { RichMenuAssignmentItem, RichMenuAssignmentOverview } from '@line-c
 type AutomationEventType = "friend_add" | "tag_change" | "score_threshold" | "cv_fire" | "message_received" | "calendar_booked"
 
 interface AutomationAction {
-  type: "add_tag" | "remove_tag" | "start_scenario" | "send_message" | "send_webhook" | "switch_rich_menu"
+  type: "add_tag" | "remove_tag" | "start_scenario" | "send_message" | "send_webhook" | "switch_rich_menu" | "mark_chat_unread"
   params: Record<string, unknown>
 }
 

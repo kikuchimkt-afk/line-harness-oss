@@ -24,6 +24,7 @@ import { finalizeImmediateScenarioDelivery } from '../services/immediate-scenari
 import { resolveLineAccountIdForLoginChannel } from '../services/liff-account-resolution.js';
 import { attachTagAndFireSideEffects } from '../services/friend-tag-attach.js';
 import { isWinterCampaignRoute, isWinterSingleRunEntry, WINTER_QUIET } from '../services/winter-entry-policy.js';
+import { deliverFirstEntryStepNow } from '../services/entry-first-delivery.js';
 import { addTagWithBlockEnforcement } from '../services/block-tag-attach.js';
 import { enrollPendingEntryScenarioOnce, hasPendingRefTracking, recoverPendingRefAttribution, savePendingRefAttribution } from '../services/liff-pending-ref-attribution.js';
 import { assertFriendNotBlocked, BlockedFriendError, BLOCKED_FRIEND_MESSAGE, isFriendBlocked } from '../services/friend-block-policy.js';
@@ -162,13 +163,14 @@ async function applyRefAttribution(
   // row can acquire this campaign; its follow callback can finish later.
   if (route && isWinterCampaignRoute(ref,effectiveScenarioId) && !singleWinter) return;
   const pendingEntryRoute = Boolean((options?.pendingEntryRoute || singleWinter) && route);
+  let winterEnrolledNow = false;
 
   if (pendingEntryRoute && effectiveScenarioId) {
     // Enroll before tag side effects: a tag_added rule targeting the same
     // scenario must see this durable history and cannot restart the run.
     // A DB exception is retryable; do not fall through to a legacy tag-trigger
     // enrollment if the atomic enrollment could not be established.
-    if (singleWinter) await enrollPendingEntryScenarioOnce(db, friend.id, effectiveScenarioId, friend.line_account_id, WINTER_QUIET);
+    if (singleWinter) winterEnrolledNow = await enrollPendingEntryScenarioOnce(db, friend.id, effectiveScenarioId, friend.line_account_id, WINTER_QUIET);
     else await enrollPendingEntryScenarioOnce(db, friend.id, effectiveScenarioId, friend.line_account_id);
   }
 
@@ -183,6 +185,12 @@ async function applyRefAttribution(
     if (pendingEntryRoute) {
       // A verified pre-follow entry is a single run, not an every-click push.
       // Returning after Cron already sent/claimed step 1 must not replay it.
+      // Only the request that created the winter enrollment sends step 1 now,
+      // after the entry tag has set the greeting it expands.
+      if (winterEnrolledNow) {
+        const { LineClient } = await import('@line-crm/line-sdk');
+        await deliverFirstEntryStepNow(db, new LineClient(c.env.LINE_CHANNEL_ACCESS_TOKEN), friend.id, effectiveScenarioId, c.env.WORKER_URL);
+      }
       return;
     }
     try {

@@ -21,6 +21,8 @@ import {
   getFriendScore,
   getFriendById,
   getLineAccountById,
+  upsertChatOnMessage,
+  updateChat,
 } from '@line-crm/db';
 import { LineClient } from '@line-crm/line-sdk';
 import type { Message } from '@line-crm/line-sdk';
@@ -328,6 +330,15 @@ async function executeAction(
         await enrollFriendInScenario(db, friendId!, action.params.scenarioId);
       }
       break;
+
+    case 'mark_chat_unread': {
+      // Staff handoff: an incoming message only reopens a chat that was
+      // "resolved". Surface this one even when it was left "in_progress".
+      if (!friendId) break;
+      const chat = await upsertChatOnMessage(db, friendId, lineAccountId);
+      if (chat.status !== 'unread') await updateChat(db, chat.id, { status: 'unread' });
+      break;
+    }
 
     case 'send_message': {
       if (!lineAccessToken || !friendId) break;

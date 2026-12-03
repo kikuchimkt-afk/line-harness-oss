@@ -155,6 +155,19 @@ export async function processStepDeliveries(
   }
 }
 
+/**
+ * Deliver one due enrollment outside the Cron loop. Same claim and same send
+ * path as Cron, so a concurrent Cron run cannot send the step a second time.
+ */
+export async function deliverScenarioStepNow(
+  db: D1Database,
+  lineClient: LineClient,
+  fs: Parameters<typeof processSingleDelivery>[2],
+  workerUrl?: string,
+): Promise<boolean> {
+  return processSingleDelivery(db, lineClient, fs, workerUrl);
+}
+
 async function processSingleDelivery(
   db: D1Database,
   lineClient: LineClient,
