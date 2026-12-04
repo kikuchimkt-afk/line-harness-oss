@@ -117,11 +117,16 @@ export async function ensureBlockedMenuForAccount(
     if (!token) throw new SetupFailure('TOKEN_MISSING');
     const content = pathname.endsWith('/content');
     try {
+      // Cloudflare Workers rejects `redirect: 'error'` with a TypeError before any request is sent
+      // (only "follow" and "manual" exist at the edge). That made every attempt on every account
+      // end in LINE_NETWORK_ERROR. Use "manual" and refuse a redirect ourselves, so the bearer
+      // token is still never forwarded to another host.
       const response = await fetch((content ? 'https://api-data.line.me' : 'https://api.line.me') + pathname, {
-        method, redirect: 'error', signal: AbortSignal.timeout(8_000),
+        method, redirect: 'manual', signal: AbortSignal.timeout(8_000),
         headers: { Authorization: `Bearer ${token}`, ...(body === undefined ? {} : { 'Content-Type': content ? 'image/png' : 'application/json' }) },
         body: body === undefined ? undefined : content ? body as BodyInit : JSON.stringify(body),
       });
+      if (response.status >= 300 && response.status < 400) throw new SetupFailure('LINE_UNEXPECTED_REDIRECT');
       if (!response.ok && response.status !== 404) throw new SetupFailure(`LINE_HTTP_${response.status}`);
       return response;
     } catch (error) {
