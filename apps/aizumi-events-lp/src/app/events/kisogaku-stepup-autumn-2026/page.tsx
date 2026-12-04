@@ -1,18 +1,11 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import { NewBadge } from '../../new-badge'
 
 export const metadata: Metadata = {
   title: '中3 基礎学ステップアップ集中講座',
   description:
-    'ECCベストワン藍住校の中学3年生対象「基礎学ステップアップ集中講座」。英語・数学・理科から選べる、1人1回の無料体験も受け付けています。',
+    'ECCベストワン藍住校の中学3年生対象「基礎学ステップアップ集中講座」（2026年秋）のご紹介です。お申込みと無料体験の受付は終了しました。',
 }
-
-const applicationFormUrl =
-  'https://liff.line.me/2011200807-IztOr7TD?page=form&id=6dbebd34-3490-4323-b0de-86159dfd91c9&liffId=2011200807-IztOr7TD'
-
-const freeTrialBookingUrl =
-  'https://liff.line.me/2011200807-IztOr7TD/?page=event&id=2c6cc0cf-2f6c-4cb0-887b-e22b9779529a'
 
 const principles = [
   {
@@ -103,8 +96,7 @@ export default function KisogakuStepupPage() {
         <section className="detailHero">
           <div className="detailHeroInner">
             <div className="detailBadges">
-              <NewBadge publishedAt="2026-09-02" newUntil="2026-09-08" />
-              <span className="trialBadge">1人1回 無料体験</span>
+              <span className="badge badgeEnded">受付終了</span>
               <span className="audience audienceStrong">中学3年生対象</span>
             </div>
             <p className="eyebrow">KISOGAKU STEP UP</p>
@@ -127,62 +119,10 @@ export default function KisogakuStepupPage() {
                 <dd>2026年10月6日〜10月31日（予定）</dd>
               </div>
             </dl>
-            <a className="heroTrialLink" href="#free-trial">
-              無料体験の詳細を見る
-              <span aria-hidden="true">↓</span>
-            </a>
-          </div>
-        </section>
-
-        <section className="detailSection trialSection" id="free-trial" aria-labelledby="trial-heading">
-          <div className="trialPanel">
-            <div className="sectionHeading compactHeading">
-              <p className="eyebrow">FREE TRIAL</p>
-              <h2 id="trial-heading">まずは1回、無料で体験できます</h2>
-              <p>
-                講座への参加を検討されている中学3年生を対象に、1人1回の無料体験をご用意しました。
-                一人ひとりの理解度に合わせた個別指導と、教室での学習環境を確認してから、本講座への参加をご検討いただけます。
-              </p>
-            </div>
-
-            <div className="trialHighlights">
-              <article>
-                <span>対象</span>
-                <strong>中学3年生</strong>
-              </article>
-              <article>
-                <span>体験回数</span>
-                <strong>1人1回</strong>
-              </article>
-              <article>
-                <span>対応教科</span>
-                <strong>英語・数学・理科</strong>
-              </article>
-            </div>
-
-            <div className="trialSchedule">
-              <span>予約可能日</span>
-              <strong>本講座の開講日のうち、9月11日以降</strong>
-            </div>
-
-            <div className="trialHowTo">
-              <h3>無料体験のお申し込み方法</h3>
-              <ol>
-                <li>受講者氏名・学校名・保護者氏名を入力します。</li>
-                <li>英語・数学・理科から、体験を希望する教科を1つ選択します。</li>
-                <li>9月11日以降の本講座開講日から希望日を1日選び、予約を送信します。</li>
-              </ol>
-              <p>予約内容を教室で確認後、公式LINEへ確定のご案内をお送りします。</p>
-            </div>
-
-            <p className="trialNote">
-              無料体験は、本講座に含まれる個別指導3回相当とは別枠です。体験後の本申込を強制するものではありません。
+            <p className="endedNotice">
+              この講座のお申込みと無料体験の受付は終了しました。現在ご案内している講座は、
+              <Link href="/">イベント・講座一覧</Link>でご確認ください。
             </p>
-
-            <a className="primaryButton trialButton" href={freeTrialBookingUrl} target="_blank" rel="noreferrer">
-              1回無料体験に申し込む
-              <span aria-hidden="true">→</span>
-            </a>
           </div>
         </section>
 
@@ -262,7 +202,6 @@ export default function KisogakuStepupPage() {
                 </article>
               </div>
               <p className="materialFee">上記受講料とは別に、教材費2,000円（税込）が必要です。</p>
-              <p className="scheduleNote">第I期の詳しい開講日は、申込フォーム送信後にLINEでご案内します。</p>
               <a
                 className="documentButton"
                 href="/documents/kisogaku-stepup-intensive-course-guide.pdf"
@@ -347,18 +286,9 @@ export default function KisogakuStepupPage() {
 
         <section className="contactSection" aria-labelledby="contact-heading">
           <p className="eyebrow">INFORMATION</p>
-          <h2 id="contact-heading">参加申込はこちらから</h2>
-          <p>下のボタンから公式LINEの申込フォームへ進めます。送信後、詳しい開講日をLINEでご案内します。</p>
+          <h2 id="contact-heading">お申込みの受付は終了しました</h2>
+          <p>現在ご案内している講座は、イベント・講座一覧でご確認ください。</p>
           <div className="contactActions">
-            <a
-              className="primaryButton"
-              href={applicationFormUrl}
-              target="_blank"
-              rel="noreferrer"
-            >
-              参加申込
-              <span aria-hidden="true">→</span>
-            </a>
             <Link className="textLink" href="/">
               イベント・講座一覧へ戻る
             </Link>

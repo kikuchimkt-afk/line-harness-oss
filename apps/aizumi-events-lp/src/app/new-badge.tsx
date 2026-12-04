@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 
-function getJstDateKey() {
+export function getJstDateKey() {
   const parts = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Asia/Tokyo',
     year: 'numeric',

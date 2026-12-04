@@ -21,7 +21,12 @@ export default function HomePage() {
 
         <EventList items={events} />
 
-        <p className="pageNote">内容・日程の詳細は、各講座の詳細ページまたは案内PDFでご確認ください。</p>
+        <p className="pageNote">内容・日程の詳細は、各講座のページでご確認ください。</p>
+        <p className="trademarkNote">
+          ※英検®は、公益財団法人 日本英語検定協会の登録商標です。
+          <br />
+          ※このコンテンツは、公益財団法人 日本英語検定協会の承認や推奨、その他の検討を受けたものではありません。
+        </p>
       </main>
 
       <footer className="siteFooter">
