@@ -99,6 +99,39 @@ a {
   border: 1px solid rgba(236, 120, 170, 0.42);
 }
 
+.badgeEnded {
+  color: #55626a;
+  background: #eceff1;
+  border: 1px solid #cfd8dc;
+}
+
+.eventCardEnded h2,
+.eventCardEnded .eventDescription {
+  color: var(--muted);
+}
+
+.trademarkNote {
+  margin: 14px 0 0;
+  color: var(--muted);
+  font-size: 0.74rem;
+  line-height: 1.7;
+}
+
+.endedNotice {
+  max-width: 760px;
+  margin: 26px 0 0;
+  padding: 14px 18px;
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.88);
+  border: 1px solid #cfd8dc;
+  border-radius: 12px;
+  font-weight: 700;
+}
+
+.endedNotice a {
+  color: var(--teal-dark);
+}
+
 .trialBadge {
   color: #684500;
   background: #fff4cf;
