@@ -46,3 +46,5 @@
 | 2026-11-12 17:31 | worker | 7fb1c27d | 3084dfc | main | deploy.mjs |
 | 2026-12-03 17:26 | worker | cd38e6de | b03cb49 | main（反映後に PR #30 で統合） | ソースの指紋が一致 |
 | 2026-12-03 19:16 | worker | 176246b4 | 8535eff | main（反映後に PR #30 で統合） | モジュールのバイト一致 |
+| 2026-12-04 20:25 | worker | 91fa7e70 | d71c1cb | main | deploy.mjs |
+| 2026-12-04 20:28 | admin | ffc7dea9 | d71c1cb | main | deploy.mjs |
