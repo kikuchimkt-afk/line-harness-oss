@@ -10,7 +10,7 @@ type Bot = { menus: Map<string,Menu>; images: Map<string,Uint8Array>; defaultId:
 let sql: import('node:sqlite').DatabaseSync;
 let db: D1Database;
 let bots: Map<string,Bot>;
-let requests: Array<{ token: string; method: string; path: string; body?: unknown }>;
+let requests: Array<{ token: string; method: string; path: string; body?: unknown; redirect?: string }>;
 let beforeRequest: ((request: typeof requests[number]) => Promise<Response | undefined> | Response | undefined) | undefined;
 const menu = (richMenuId: string): Menu => ({ ...BLOCKED_MENU_SPEC, size:{...BLOCKED_MENU_SPEC.size},areas:[],richMenuId });
 const json = (body: unknown,status=200) => new Response(JSON.stringify(body),{status,headers:{'Content-Type':'application/json'}});
@@ -28,8 +28,10 @@ beforeEach(()=>{
   bots=new Map([['token-a',{menus:new Map(),images:new Map(),defaultId:id('d'),createdId:id('a')}],['token-b',{menus:new Map(),images:new Map(),defaultId:id('e'),createdId:id('b')}]]);
   requests=[];beforeRequest=undefined;
   vi.stubGlobal('fetch',vi.fn(async(input:string|URL|Request,init?:RequestInit)=>{
+    // Same behaviour as the Cloudflare Workers runtime: `redirect: 'error'` is rejected before any request is sent.
+    if(init?.redirect==='error')throw new TypeError('Invalid redirect value, must be one of "follow" or "manual" ("error" is not implemented at the edge; use "manual" and check the response status code).');
     const token=new Headers(init?.headers).get('Authorization')?.slice(7)??'';
-    const request={token,method:init?.method??'GET',path:new URL(String(input)).pathname,body:init?.body};requests.push(request);
+    const request={token,method:init?.method??'GET',path:new URL(String(input)).pathname,body:init?.body,redirect:init?.redirect};requests.push(request);
     const intercepted=await beforeRequest?.(request);if(intercepted)return intercepted;
     const bot=bots.get(token);if(!bot)return json({},401);
     if(request.path==='/v2/bot/user/all/richmenu')return json({richMenuId:bot.defaultId});
@@ -177,5 +179,23 @@ describe('account-scoped block menu initialization',()=>{
     await ensureBlockedMenuForAccount(db,'acc-a',{now});const count=requests.length;
     expect((await ensureBlockedMenuForAccount(db,'acc-a',{now:new Date(now.getTime()+86400000)})).status).toBe('ready');expect(requests.length).toBeGreaterThan(count);
     expect(requests.filter(r=>r.method==='POST'&&r.path==='/v2/bot/richmenu')).toHaveLength(1);
+  });
+  it('only uses a redirect mode the Workers runtime accepts, on every LINE request',async()=>{
+    expect((await ensureBlockedMenuForAccount(db,'acc-a',{now})).status).toBe('ready');
+    expect(requests.length).toBeGreaterThan(0);
+    expect(requests.every(r=>r.redirect==='manual')).toBe(true);
+  });
+  it('reaches ready with read-only calls when the neutral menu and its white image already exist',async()=>{
+    bots.get('token-a')!.menus.set(id('c'),menu(id('c')));bots.get('token-a')!.images.set(id('c'),blockedMenuImage());
+    put('acc-a',BLOCKED_MENU_SETTING,id('c'));
+    put('acc-a',BLOCKED_MENU_SETUP_STATE,JSON.stringify({status:'retry_wait',attempts:54,tokenFingerprint:createHash('sha256').update('token-a').digest('hex'),lastAttemptAt:now.getTime()-21600000,nextAttemptAt:now.getTime()-1,code:'LINE_NETWORK_ERROR'}));
+    expect(await ensureBlockedMenuForAccount(db,'acc-a',{now})).toEqual({status:'ready',richMenuId:id('c')});
+    expect(requests.every(r=>r.method==='GET')).toBe(true);
+    expect(state()).toMatchObject({status:'ready',candidateMenuId:id('c'),verifiedAt:now.getTime()});expect(state().code).toBeUndefined();
+  });
+  it('refuses a redirect instead of following it, and never sends the token to the redirect target',async()=>{
+    beforeRequest=r=>r.path==='/v2/bot/user/all/richmenu'?new Response(null,{status:302,headers:{Location:'https://redirect.invalid/steal'}}):undefined;
+    expect(await ensureBlockedMenuForAccount(db,'acc-a',{now})).toEqual({status:'retry_wait',code:'LINE_UNEXPECTED_REDIRECT'});
+    expect(requests).toHaveLength(1);expect(setting()).toBeUndefined();
   });
 });

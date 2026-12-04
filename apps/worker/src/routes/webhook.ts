@@ -46,6 +46,7 @@ function normalizeKeywordText(value: string): string {
 // 128 MB Cloudflare Workers memory ceiling.
 const MAX_WEBHOOK_BODY_SIZE = 1024 * 1024; // 1 MiB
 const INCOMING_NOTICE_RECIPIENTS_KEY = 'incoming_notice_recipients';
+const INCOMING_NOTICE_MODE_KEY = 'incoming_notice_mode';
 const NOTICE_PREVIEW_MAX_LENGTH = 500;
 const RICH_MENU_TEXT_IMAGE_POSTBACK_PREFIX = 'lh:richmenu:text-image:';
 
@@ -131,6 +132,27 @@ async function getNoticeRecipients(
     accountName: account?.name ?? 'LINE公式アカウント',
     recipients: recipients.results,
   };
+}
+
+/**
+ * When to push the staff notice for an incoming text message (per account, `account_settings`).
+ *  - 'all' (default, also when the setting is missing or unreadable): every message, as before.
+ *  - 'unhandled': only a message no auto-reply rule absorbed, i.e. the same messages that mark
+ *    the chat unread (free text, consultation keywords). A button tap the bot answers by itself
+ *    sends no notice, so it does not use up the monthly push quota.
+ * Non-text messages (image, sticker, ...) always notify in both modes.
+ */
+async function getIncomingNoticeMode(db: D1Database, lineAccountId: string | null): Promise<'all' | 'unhandled'> {
+  if (!lineAccountId) return 'all';
+  try {
+    const row = await db
+      .prepare(`SELECT value FROM account_settings WHERE line_account_id = ? AND key = ?`)
+      .bind(lineAccountId, INCOMING_NOTICE_MODE_KEY)
+      .first<{ value: string }>();
+    return row?.value === 'unhandled' ? 'unhandled' : 'all';
+  } catch {
+    return 'all';
+  }
 }
 
 async function notifyIncomingMessageRecipients(
@@ -919,13 +941,17 @@ async function handleEvent(
       .bind(logId, friend.id, incomingText, lineAccountId ?? null, now)
       .run();
 
-    await notifyIncomingMessageRecipients(db, lineClient, {
+    const incomingNotice = {
       lineAccountId,
       senderFriendId: friend.id,
       senderName: friend.display_name,
       messageType: 'text',
       content: incomingText,
-    });
+    };
+    const incomingNoticeMode = await getIncomingNoticeMode(db, lineAccountId);
+    if (incomingNoticeMode === 'all') {
+      await notifyIncomingMessageRecipients(db, lineClient, incomingNotice);
+    }
 
     // Cross-account trigger: send message from another account via UUID
     if (incomingText === '体験を完了する' && lineAccountId) {
@@ -1055,6 +1081,10 @@ async function handleEvent(
     // auto_replies にマッチしなかった = 自発メッセージ → unread にする
     if (!matched) {
       await upsertChatOnMessage(db, friend.id, lineAccountId);
+      // 'unhandled' モード: 未読になるメッセージ（自由入力・相談の言葉）だけスタッフへ通知する。
+      if (incomingNoticeMode === 'unhandled') {
+        await notifyIncomingMessageRecipients(db, lineClient, incomingNotice);
+      }
     }
 
     // イベントバス発火: message_received

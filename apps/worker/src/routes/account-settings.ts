@@ -5,6 +5,8 @@ const accountSettings = new Hono<Env>();
 
 const TEST_RECIPIENTS_KEY = 'test_recipients';
 const INCOMING_NOTICE_RECIPIENTS_KEY = 'incoming_notice_recipients';
+const INCOMING_NOTICE_MODE_KEY = 'incoming_notice_mode';
+const INCOMING_NOTICE_MODES = ['all', 'unhandled'] as const;
 
 type FriendRecipientRow = {
   id: string;
@@ -110,6 +112,40 @@ accountSettings.put('/api/account-settings/incoming-notice-recipients', async (c
   await saveFriendRecipients(c.env.DB, body.accountId, INCOMING_NOTICE_RECIPIENTS_KEY, body.friendIds ?? []);
 
   return c.json({ success: true });
+});
+
+// GET /api/account-settings/incoming-notice-mode?accountId=xxx
+// 'all'（既定）: 届いたメッセージすべてを通知 ／ 'unhandled': 自動応答が受けなかったもの（未読になるもの）だけ通知
+accountSettings.get('/api/account-settings/incoming-notice-mode', async (c) => {
+  const accountId = c.req.query('accountId');
+  if (!accountId) return c.json({ success: false, error: 'accountId required' }, 400);
+
+  const row = await c.env.DB
+    .prepare(`SELECT value FROM account_settings WHERE line_account_id = ? AND key = ?`)
+    .bind(accountId, INCOMING_NOTICE_MODE_KEY)
+    .first<{ value: string }>();
+
+  return c.json({ success: true, data: { mode: row?.value === 'unhandled' ? 'unhandled' : 'all' } });
+});
+
+// PUT /api/account-settings/incoming-notice-mode
+accountSettings.put('/api/account-settings/incoming-notice-mode', async (c) => {
+  const body = await c.req.json<{ accountId?: string; mode?: string }>();
+  if (!body.accountId) return c.json({ success: false, error: 'accountId required' }, 400);
+  const mode = INCOMING_NOTICE_MODES.find((value) => value === body.mode);
+  if (!mode) return c.json({ success: false, error: "mode must be 'all' or 'unhandled'" }, 400);
+
+  const now = jstIsoNow();
+  await c.env.DB
+    .prepare(
+      `INSERT INTO account_settings (id, line_account_id, key, value, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?)
+       ON CONFLICT (line_account_id, key) DO UPDATE SET value = ?, updated_at = ?`,
+    )
+    .bind(crypto.randomUUID(), body.accountId, INCOMING_NOTICE_MODE_KEY, mode, now, now, mode, now)
+    .run();
+
+  return c.json({ success: true, data: { mode } });
 });
 
 export { accountSettings };
