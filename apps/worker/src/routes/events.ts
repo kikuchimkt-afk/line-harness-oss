@@ -10,6 +10,7 @@
 // See: docs/superpowers/specs/2026-05-09-event-booking-design.md
 
 import { Hono, type Context } from 'hono';
+import { examClosed, examForEvent, recordExamEntry } from '../services/exam-entry.js';
 import type { Env } from '../index.js';
 import {
   EVENT_NAME_MAX,
@@ -1208,6 +1209,7 @@ events.get('/api/liff/events/:id', async (c) => {
     .first<Record<string, unknown>>();
   if (!row) return bad(c, 'not_found', 404);
 
+  const exam = examForEvent(account_id, c.req.param('id'));
   // 既存予約検出: caller が認証済 + friend が存在するなら identity_key で
   // active 予約を引いて my_existing_booking としてレスポンスに含める。
   // LIFF 詳細画面が「予約済」表示に分岐できるよう、POST 前に検出する。
@@ -1226,6 +1228,7 @@ events.get('/api/liff/events/:id', async (c) => {
       .bind(caller, account_id)
       .first<{ id: string; user_id: string | null; picture_url: string | null }>();
     if (friend) {
+      if (exam) await recordExamEntry(c.env.DB, friend.id, exam);
       // url_token > 'uid:<user_id>' > 'solo:<friend.id>' の順 (broadcasts dedup
       // と同じ識別ロジック)。picture_url 経由の url_token を加えることで、
       // url_token が一致する複数アカ友だち間でも既予約を検出できる。
@@ -1248,6 +1251,7 @@ events.get('/api/liff/events/:id', async (c) => {
 
   // Private instructions are sent only after required answers and booking.
   const publicEvent = { ...row };
+  if (exam) publicEvent.registration_closed = examClosed(exam);
   delete publicEvent.confirmation_message_extra;
   delete publicEvent.reminder_message_extra;
   return c.json({ ...publicEvent, my_existing_booking: myExistingBooking });
@@ -1268,6 +1272,7 @@ events.get('/api/liff/events/:id/slots', async (c) => {
     .bind(c.req.param('id'), account_id, account_id)
     .first<{ id: string }>();
   if (!ev) return bad(c, 'not_found', 404);
+  if (examClosed(examForEvent(account_id, c.req.param('id')))) return c.json({ items: [] });
   await ensureWeeklyEventSlots(c.env.DB, c.req.param('id'));
   const items = await getSlotsWithRemaining(c.env.DB, c.req.param('id'), {
     only_active: true,
@@ -1449,6 +1454,7 @@ async function sendGroupedBookingNotifications(
     const first = sorted[0];
     const ctx = {
       eventName: first.event_name,
+      ...(kind === 'rejected' && examForEvent(first.line_account_id, first.event_id) ? { examWithoutCapacityLimit: true } : {}),
       startsAtJst: startsAtJst(first.slot_starts_at),
       startsAtJstList: sorted.map((row) => startsAtJst(row.slot_starts_at)),
       venueName: first.venue_name,
@@ -1704,6 +1710,8 @@ events.post('/api/liff/events/:id/bookings', async (c) => {
     .bind(c.req.param('id'), account_id, account_id)
     .first<EventDbRow>();
   if (!event) return finalize(409, { error: 'event_unpublished' });
+  const exam = examForEvent(account_id, event.id);
+  if (examClosed(exam)) return finalize(410, { error: 'registration_closed' });
 
   const body = (await c.req.json().catch(() => ({}))) as {
     slot_id?: string;
@@ -1948,6 +1956,9 @@ events.post('/api/liff/events/:id/bookings', async (c) => {
     waitlistPosition = position?.c ?? 1;
   }
 
+  // Some clients resume a saved form without reloading the detail screen.
+  if (exam) await recordExamEntry(c.env.DB, bookingFriend.id, exam);
+
   // Notifications are best effort: a push failure must not roll back the booking.
   const acc = await c.env.DB
     .prepare(`SELECT channel_access_token FROM line_accounts WHERE id = ?`)
@@ -2181,6 +2192,7 @@ async function notifyBookingFriend(
     if (!row || !row.channel_access_token) return;
     const ctx = {
       eventName: row.event_name,
+      ...(kind === 'rejected' && examForEvent(row.line_account_id, row.event_id) ? { examWithoutCapacityLimit: true } : {}),
       startsAtJst: startsAtJst(row.slot_starts_at),
       venueName: row.venue_name,
       venueUrl: row.venue_url,

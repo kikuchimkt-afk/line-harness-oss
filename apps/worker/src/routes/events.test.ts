@@ -2456,6 +2456,41 @@ describe('LIFF POST /api/liff/events/:id/bookings', () => {
     expect(state.bookings).toHaveLength(2);
   });
 
+  test('2026 exam signup blocks stale direct forms at midnight JST, before writing or notifying', async () => {
+    const account = '0797696f-e377-4132-bb17-77bc1db29b0a';
+    const id = 'kanken-2026-3kyu';
+    const state = {
+      events: [baseEvent({ id, line_account_id: account, is_published: 1 })],
+      slots: [{ id: 's1', event_id: id, starts_at: '2027-01-30T08:00:00Z', ends_at: '2027-01-30T09:00:00Z', capacity: null, is_active: 1, sort_order: 0, deleted_at: null }],
+      accounts: [{ id: account, liff_id: 'L1', is_active: 1 }],
+      friends: [{ id: 'f1', line_account_id: account, line_user_id: 'U1' }],
+      bookings: [],
+    };
+    const app = setupApp(state);
+    const path = '/api/liff/events/' + id;
+    const now = vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-29T15:00:00Z'));
+    try {
+      const detail = await app.request(path + '?liffId=L1');
+      expect(await detail.json()).toMatchObject({ registration_closed: true });
+      const slots = await app.request(path + '/slots?liffId=L1');
+      expect(await slots.json()).toEqual({ items: [] });
+      liffAuthMocks.verifyCallerLineUserId.mockResolvedValue('U1');
+      idempotencyMocks.reserveEventIdempotency.mockResolvedValue({ kind: 'inserted' });
+      const res = await app.request(path + '/bookings?liffId=L1', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'Idempotency-Key': 'k1', Authorization: 'Bearer t' },
+        body: JSON.stringify({ slot_id: 's1' }),
+      });
+      expect(res.status).toBe(410);
+      expect(await res.json()).toEqual({ error: 'registration_closed' });
+      expect(state.bookings).toHaveLength(0);
+      expect(notifierMocks.sendEventBookingNotification).not.toHaveBeenCalled();
+      expect(adminNotifierMocks.notifyEventBookingAdminRecipients).not.toHaveBeenCalled();
+    } finally {
+      now.mockRestore();
+    }
+  });
+
   test('410 slot_started for past slot', async () => {
     const state = {
       events: [baseEvent({ id: 'e1', line_account_id: 'la1', is_published: 1 })],

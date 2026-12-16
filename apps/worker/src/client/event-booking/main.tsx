@@ -33,6 +33,7 @@ interface EventDetail {
   booking_form_fields?: EventBookingFormField[] | string | null;
   // 既予約検出 (multi-account 含む): 同一人物が別アカで既に予約済の場合に
   // Worker が GET 時点で詰めて返す。null は未予約。
+  registration_closed?: boolean;
   my_existing_booking?: {
     id: string;
     status: string;
@@ -434,6 +435,18 @@ function EventDetailScreen({
     );
   }
 
+  if (event.registration_closed) {
+    return (
+      <div className="px-4 py-6 eb-fade-in">
+        <div className="eb-card">
+          <h1 className="text-lg font-bold">{event.name}</h1>
+          <p className="text-sm mt-3">申込受付は終了しました。変更・取り消しは教室へご連絡ください。</p>
+          <button onClick={onGoHistory} className="eb-primary-btn mt-4">申込履歴を見る</button>
+        </div>
+      </div>
+    );
+  }
+
   // 既予約検出: Worker GET レスポンスの my_existing_booking で事前に分かる。
   // 別アカ経由でも identity_key で同一人物として検知される。
   // max=1 のときだけ「予約済み画面」で早期 return。max>1 や 制限なし では
@@ -737,6 +750,7 @@ export function ConfirmScreen({
       case 'slot_started': return 'この枠は既に開始されています。';
       case 'slot_inactive': return 'この枠は受付を締め切りました。';
       case 'slot_condition_mismatch': return '入力内容に合わない日時が含まれています。日時を選び直してください。';
+      case 'registration_closed': return '申込受付は終了しました。変更・取り消しは教室へご連絡ください。';
       case 'event_unpublished': return 'このイベントは現在受付を停止しています。';
       case 'unauthorized':
       case 'friend_not_found':
