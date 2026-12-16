@@ -20,6 +20,7 @@ import {
   getMessageTemplateById,
 } from '@line-crm/db';
 import type { EntryRoute, Friend } from '@line-crm/db';
+import { closedExamReply, examForKeyword, recordExamEntry } from '../services/exam-entry.js';
 import { fireEvent } from '../services/event-bus.js';
 import { attachTagAndFireSideEffects } from '../services/friend-tag-attach.js';
 import { addTagWithBlockEnforcement } from '../services/block-tag-attach.js';
@@ -767,6 +768,7 @@ async function handleEvent(
       .all<{
         id: string;
         keyword: string;
+        line_account_id: string | null;
         match_type: 'exact' | 'contains';
         response_type: string;
         response_content: string;
@@ -806,7 +808,9 @@ async function handleEvent(
         try {
           const { resolveMetadata } = await import('../services/step-delivery.js');
           const resolvedMeta = await resolveMetadata(db, { user_id: (friend as unknown as Record<string, string | null>).user_id, metadata: (friend as unknown as Record<string, string | null>).metadata });
-          const resolved = await resolveAutoReplyContent(db, {
+          const exam = examForKeyword(lineAccountId, rule);
+          if (exam) await recordExamEntry(db, friend.id, exam);
+          const resolved = (exam && closedExamReply(exam, rule.keyword)) ?? await resolveAutoReplyContent(db, {
             template_id: rule.template_id,
             response_type: rule.response_type,
             response_content: rule.response_content,
@@ -1018,6 +1022,7 @@ async function handleEvent(
       .all<{
         id: string;
         keyword: string;
+        line_account_id: string | null;
         match_type: 'exact' | 'contains';
         response_type: string;
         response_content: string;
@@ -1043,7 +1048,9 @@ async function handleEvent(
         try {
           const { resolveMetadata: resolveMeta2 } = await import('../services/step-delivery.js');
           const resolvedMeta2 = await resolveMeta2(db, { user_id: (friend as unknown as Record<string, string | null>).user_id, metadata: (friend as unknown as Record<string, string | null>).metadata });
-          const resolved = await resolveAutoReplyContent(db, {
+          const exam = examForKeyword(lineAccountId, rule);
+          if (exam) await recordExamEntry(db, friend.id, exam);
+          const resolved = (exam && closedExamReply(exam, rule.keyword)) ?? await resolveAutoReplyContent(db, {
             template_id: rule.template_id,
             response_type: rule.response_type,
             response_content: rule.response_content,

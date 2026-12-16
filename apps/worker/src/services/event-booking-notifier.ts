@@ -21,6 +21,7 @@ export interface EventNotificationContext {
   venueUrl?: string | null;
   bookingHistoryUrl?: string | null;
   approvalComment?: string | null;
+  examWithoutCapacityLimit?: boolean;
   messageExtra?: string | null;
   hoursBefore?: number;
   waitlistPosition?: number | null;
@@ -71,6 +72,9 @@ export function renderEventNotificationText(
     case 'confirmed':
       return `イベント予約が確定しました。${detail}${approvalCommentLine}\n\n変更・キャンセルは予約履歴画面からお願いします。${historyLine}`;
     case 'rejected':
+      if (ctx.examWithoutCapacityLimit) {
+        return `申し訳ございません。今回のお申し込みはお受けできませんでした。詳しくは教室へお問い合わせください。${detail}`;
+      }
       return `申し訳ございません。今回のお申し込みは、定員などの都合によりお受けできませんでした。${detail}`;
     case 'cancelled_by_admin':
       return `運営側でイベント予約をキャンセルさせていただきました。${detail}\n\n詳細は LINE にてご連絡ください。`;
